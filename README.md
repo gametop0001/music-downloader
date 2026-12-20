@@ -70,6 +70,114 @@ music-downloader/
 └── README.md            # 项目说明
 ```
 
+## 从零开始部署流程（完整步骤）
+
+下面给出其他人拿到项目后从零部署的完整流程；熟练后可直接跳到「获取代码与快速部署」。
+
+### 0. 准备条件
+
+- 一台可运行 Docker 的服务器（Linux 推荐，macOS / Windows 可用 Docker Desktop）
+- 已安装 Docker Engine 与 Docker Compose 插件（参考 <https://docs.docker.com/engine/install/>）
+- 服务器可访问外网：用于拉取 `node:22-alpine` 基础镜像及请求上游解析接口
+- 服务器不需要安装 Node.js / npm，运行环境已包含在容器镜像中
+- 若需从公网访问网页，需放行对应端口（默认 3000），并注意本项目未内置登录鉴权（见第 7 步）
+
+验证 Docker 环境：
+
+```bash
+docker --version
+docker compose version
+```
+
+### 1. 获取项目代码
+
+```bash
+git clone https://github.com/gametop0001/music-downloader.git
+cd music-downloader
+```
+
+不使用 Git 时，可在 GitHub 页面选择 `Code → Download ZIP` 下载解压，或下载 `main` 分支压缩包：
+
+```bash
+curl -L -o music-downloader.tar.gz \
+  https://github.com/gametop0001/music-downloader/archive/refs/heads/main.tar.gz
+tar -xzf music-downloader.tar.gz
+cd music-downloader-main
+```
+
+### 2. 准备服务器本地曲库目录
+
+默认保存到项目下的 `./downloads`；也可以使用自己的目录（例如 `/srv/music`）：
+
+```bash
+mkdir -p /srv/music
+sudo chown -R 1000:1000 /srv/music
+```
+
+容器内以 `node` 用户（uid 1000）运行，宿主机目录必须允许 uid 1000 写入，否则保存歌曲会失败。
+
+### 3. 配置环境变量（可选）
+
+```bash
+cp .env.example .env
+# 编辑 .env，按需取消注释并修改：
+# MUSIC_HOST_DIR=/srv/music
+# UPSTREAM_API=https://新的接口地址/
+```
+
+不创建 `.env` 时使用默认配置：宿主机曲库目录 `./downloads`，默认上游接口 `https://blog.ilingku.com/tool/163music/api/`。`.env` 已被忽略，不会提交到 Git。
+
+### 4. 构建并启动
+
+```bash
+docker compose up -d --build
+```
+
+### 5. 验证服务
+
+```bash
+docker compose ps                    # 状态应为 Up ... (healthy)
+docker logs --tail 20 music-downloader
+curl http://127.0.0.1:3000/api/health
+# 预期返回 {"status":"ok",...}
+```
+
+### 6. 打开网页并下载歌曲
+
+浏览器访问 `http://服务器IP:3000`：
+
+1. 在「搜索歌曲 / 单曲解析 / 歌单解析」中搜索并解析歌曲；
+2. 点击「保存到服务器」，歌曲会异步下载并保存到宿主机曲库目录下的 `<歌曲ID>/`，包含 `audio.<ext>`、`lyric.lrc`、`cover.<ext>`、`meta.json`；
+3. 在「我的曲库」中在线播放（支持拖动进度）、查看歌词或删除歌曲；
+4. VIP / 版权受限歌曲会提示无法解析，这是第三方上游接口的限制。
+
+### 7. 日常维护与安全提示
+
+```bash
+# 停止 / 重启服务（不会删除宿主机曲库文件）
+docker compose down
+docker compose up -d
+
+# 查看日志
+docker compose logs -f
+
+# 更新代码后重新构建部署
+git pull
+docker compose up -d --build
+
+# 备份曲库：直接复制宿主机曲库目录
+cp -a /srv/music /backup/music
+```
+
+> 安全提示：本服务没有内置用户登录/权限控制。不建议直接把 3000 端口暴露到公网；如需公网访问，请放在 VPN 内，或通过 Nginx 等反向代理并增加 HTTPS 与访问认证。
+
+### 常见问题速查
+
+- **保存失败（EACCES / permission denied）**：宿主机曲库目录不是 uid 1000 可写，执行 `sudo chown -R 1000:1000 <曲库目录>`；
+- **端口 3000 被占用**：修改 `docker-compose.yml` 的 `ports`，例如 `"8080:3000"`，再执行 `docker compose up -d --build`；
+- **全部解析失败**：上游接口可能失效，在 `.env` 中替换 `UPSTREAM_API`；
+- **VIP 歌曲失败**：属于上游接口限制，无法通过部署方式解决。
+
 ## 本地运行
 
 要求：**Node.js >= 20**（项目为 ESM，`package.json` 中 `"type": "module"`）。
