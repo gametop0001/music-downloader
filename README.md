@@ -11,7 +11,7 @@
 - **关键词搜索**：按歌名 / 歌手 / 专辑搜索歌曲，支持翻页。
 - **单曲解析**：输入歌曲 ID 或链接，获取歌曲信息、歌词、封面与各档位音质的音频地址。
 - **歌单解析**：输入歌单 ID 或链接，查看歌单信息与曲目列表，可逐首解析 / 加入曲库。
-- **服务端本地曲库**：点击下载后由服务端异步抓取音频、歌词、封面并保存到服务器 `DOWNLOADS_DIR`（默认 `/home/kbw/Downloads/Music_down`），形成结构化本地曲库，而非仅下载到浏览器所在设备。
+- **服务端本地曲库**：点击下载后由服务端异步抓取音频、歌词、封面并保存到服务器 `DOWNLOADS_DIR`（本地默认 `./downloads`，容器内默认 `/data/downloads`），形成结构化本地曲库，而非仅下载到浏览器所在设备。
 - **异步任务队列**：内存任务表，最多 2 个并发下载，其余排队；可通过任务接口轮询进度，失败时返回中文可读错误。
 - **曲库管理**：列出已下载歌曲、在线播放（支持 HTTP Range 拖动进度）、查看歌词与封面、删除歌曲目录。
 - **多音质选择**：支持标准、较高、极高、无损、Hi-Res、沉浸环绕声、高清环绕声、超清母带 8 个档位。
@@ -19,7 +19,7 @@
 
 ## 曲库存储目录
 
-默认下载根目录为 `/home/kbw/Downloads/Music_down`（本地运行），容器内为 `/data/downloads`（可通过 `DOWNLOADS_DIR` 修改）。每首歌保存为独立的纯数字 ID 目录：
+默认下载根目录：本地运行为项目下的 `./downloads`，Docker 容器内为 `/data/downloads`；可通过环境变量 `DOWNLOADS_DIR` 或 Compose 的 `MUSIC_HOST_DIR` 修改。每首歌保存为独立的纯数字 ID 目录：
 
 ```text
 DOWNLOADS_DIR/
@@ -62,9 +62,10 @@ music-downloader/
 ├── server.js            # 后端服务（静态资源、原有解析代理、本地曲库与任务队列）
 ├── package.json         # 项目元信息（type: module，无 dependencies）
 ├── public/              # 前端静态资源（index.html、样式、脚本等）
-├── .gitignore           # Git 忽略规则（排除曲库数据与临时文件）
+├── .env.example         # 环境变量示例（下载路径、上游接口）
+├── .gitignore           # Git 忽略规则（排除 .env、曲库数据与临时文件）
 ├── Dockerfile           # 容器构建文件（预置 /data/downloads 卷）
-├── docker-compose.yml   # Docker Compose 编排文件（映射 /home/kbw/Downloads/Music_down:/data/downloads）
+├── docker-compose.yml   # Docker Compose 编排文件（默认映射 ./downloads:/data/downloads，可用 MUSIC_HOST_DIR 覆盖）
 ├── .dockerignore        # 构建上下文忽略规则
 └── README.md            # 项目说明
 ```
@@ -84,7 +85,7 @@ node server.js
 npm start
 ```
 
-启动后访问 <http://localhost:3000>。默认监听 `0.0.0.0:3000`，默认曲库目录为 `/home/kbw/Downloads/Music_down`（启动时自动创建）。
+启动后访问 <http://localhost:3000>。默认监听 `0.0.0.0:3000`，默认曲库目录为项目下的 `./downloads`（即 `path.resolve(__dirname, 'downloads')`，启动时自动创建）。
 
 修改端口、上游接口或曲库目录：
 
@@ -105,17 +106,18 @@ DOWNLOADS_DIR=/your/path node server.js
 # 构建镜像
 docker build -t music-downloader:latest .
 
-# 创建宿主机曲库目录（确保容器内 node 用户可写，见常见问题）
-mkdir -p /home/kbw/Downloads/Music_down
+# 创建宿主机曲库目录（确保容器内 node 用户 uid 1000 可写，见常见问题）
+mkdir -p ./downloads
+sudo chown -R 1000:1000 ./downloads
 
-# 运行容器，将宿主机曲库目录挂载到容器 /data/downloads
+# 运行容器，将宿主机 ./downloads 挂载到容器 /data/downloads
 docker run -d \
   --name music-downloader \
   -p 3000:3000 \
   -e PORT=3000 \
   -e UPSTREAM_API=https://blog.ilingku.com/tool/163music/api/ \
   -e DOWNLOADS_DIR=/data/downloads \
-  -v "/home/kbw/Downloads/Music_down:/data/downloads" \
+  -v "$(pwd)/downloads:/data/downloads" \
   --restart unless-stopped \
   music-downloader:latest
 
@@ -127,10 +129,14 @@ docker logs -f music-downloader
 
 ### 使用 docker compose
 
-`docker-compose.yml` 已配置 `DOWNLOADS_DIR=/data/downloads` 及卷映射 `/home/kbw/Downloads/Music_down:/data/downloads`：
+`docker-compose.yml` 已配置 `DOWNLOADS_DIR=/data/downloads` 及卷映射 `${MUSIC_HOST_DIR:-./downloads}:/data/downloads`：默认使用项目下的 `./downloads` 作为宿主机曲库目录，也可以通过 `.env` 中的 `MUSIC_HOST_DIR` 指定其他路径。
 
 ```bash
-# 构建并后台启动（将 /home/kbw/Downloads/Music_down 挂载为宿主机曲库）
+# 准备宿主机曲库目录（确保容器内 node 用户 uid 1000 可写）
+mkdir -p ./downloads
+sudo chown -R 1000:1000 ./downloads
+
+# 构建并后台启动
 docker compose up -d --build
 
 # 查看状态与日志
@@ -152,34 +158,26 @@ echo 'UPSTREAM_API=https://your.api.example/' > .env
 docker compose up -d --build
 ```
 
-## 发布包与快速部署
+## 获取代码与快速部署
 
-已提供可直接分发的部署压缩包，位于项目上级目录：
+项目仓库：<https://github.com/gametop0001/music-downloader>
 
-- 压缩包：`/home/kbw/Project/all/music-downloader-1.0.0.tar.gz`（约 66 KB）
-- 校验文件：`/home/kbw/Project/all/music-downloader-1.0.0.tar.gz.sha256`
-- 压缩包内容：`server.js`、`package.json`、`public/`、`Dockerfile`、`docker-compose.yml`、`.dockerignore`、`.gitignore`、`README.md`
-- **不包含**本地曲库数据（`downloads/`、`data/` 等），不会把歌曲文件打入镜像或发布包
-
-### 从压缩包部署（Docker Compose，推荐）
+### 方式一：git clone（推荐）
 
 要求：已安装 Docker 与 Docker Compose 插件。
 
 ```bash
-# 1. 进入压缩包所在目录（示例路径，按实际位置调整）
-cd /home/kbw/Project/all
-
-# 2. 校验压缩包完整性（可选但推荐）
-sha256sum -c music-downloader-1.0.0.tar.gz.sha256
-
-# 3. 解压
-tar -xzf music-downloader-1.0.0.tar.gz
+git clone https://github.com/gametop0001/music-downloader.git
 cd music-downloader
 
-# 4. 构建并后台启动
+# 准备宿主机曲库目录（确保容器内 node 用户 uid 1000 可写）
+mkdir -p ./downloads
+sudo chown -R 1000:1000 ./downloads
+
+# 构建并后台启动
 docker compose up -d --build
 
-# 5. 查看状态与验证
+# 查看状态与验证
 docker compose ps
 curl http://127.0.0.1:3000/api/health
 # 预期返回：{"status":"ok",...}
@@ -187,21 +185,50 @@ curl http://127.0.0.1:3000/api/health
 
 启动后浏览器访问 <http://localhost:3000>。
 
+### 方式二：下载源码压缩包
+
+不使用 Git 时，可直接下载 `main` 分支压缩包：
+
+```bash
+curl -L -o music-downloader.tar.gz \
+  https://github.com/gametop0001/music-downloader/archive/refs/heads/main.tar.gz
+tar -xzf music-downloader.tar.gz
+cd music-downloader-main
+
+mkdir -p ./downloads
+sudo chown -R 1000:1000 ./downloads
+
+docker compose up -d --build
+docker compose ps
+curl http://127.0.0.1:3000/api/health
+```
+
+也可以在 GitHub 页面点击 `Code → Download ZIP` 下载后解压，执行相同步骤。
+
+> 源码仓库与压缩包不包含任何曲库数据（`downloads/`、`data/`、`.env` 等均被忽略），不会把歌曲文件带入仓库或镜像。
+
 ### 部署到其他服务器 / 自定义路径与端口
 
-1. **修改下载路径**：`docker-compose.yml` 默认将宿主机 `/home/kbw/Downloads/Music_down` 挂载到容器 `/data/downloads`。部署到其他环境时请修改 `volumes`：
+1. **修改下载路径**：`docker-compose.yml` 默认将宿主机 `./downloads` 挂载到容器 `/data/downloads`。可通过以下任意方式修改：
 
-   ```yaml
-   volumes:
-     - /your/music/path:/data/downloads
-   ```
+   - **方式 A（推荐）**：复制示例环境变量并设置宿主机路径：
 
-   并确保宿主机目录存在且容器内 `node` 用户（uid 1000）可写：
+     ```bash
+     cp .env.example .env
+     echo 'MUSIC_HOST_DIR=/srv/music' >> .env
+     mkdir -p /srv/music
+     sudo chown -R 1000:1000 /srv/music
+     docker compose up -d --build
+     ```
 
-   ```bash
-   mkdir -p /your/music/path
-   sudo chown -R 1000:1000 /your/music/path
-   ```
+   - **方式 B**：直接修改 `docker-compose.yml` 的 `volumes`：
+
+     ```yaml
+     volumes:
+       - /srv/music:/data/downloads
+     ```
+
+   无论哪种方式，请确保宿主机目录存在且容器内 `node` 用户（uid 1000）可写。
 
 2. **修改访问端口**：调整 `docker-compose.yml` 的端口映射，例如：
 
@@ -213,10 +240,15 @@ curl http://127.0.0.1:3000/api/health
 3. **修改上游接口**：通过 `.env` 或命令行覆盖 `UPSTREAM_API`：
 
    ```bash
+   # 方式一：命令行覆盖
    UPSTREAM_API=https://your.api.example/ docker compose up -d --build
+
+   # 方式二：写入 .env
+   echo 'UPSTREAM_API=https://your.api.example/' >> .env
+   docker compose up -d --build
    ```
 
-4. **升级 / 重新部署**：替换新版本压缩包后重新执行解压与 `docker compose up -d --build`；曲库保存在宿主机挂载目录中，不会因重建容器丢失。
+4. **升级 / 重新部署**：拉取最新代码或替换压缩包后，重新执行 `docker compose up -d --build`；曲库保存在宿主机挂载目录中，不会因重建容器丢失。
 
 5. **停止服务**：
 
@@ -224,19 +256,22 @@ curl http://127.0.0.1:3000/api/health
    docker compose down
    ```
 
-### 从压缩包部署（docker run）
+### 不使用 Compose：docker build / docker run
 
-不使用 Compose 时，解压后可手动构建并运行：
+解压或 clone 后也可以手动构建并运行：
 
 ```bash
 docker build -t music-downloader:1.0.0 .
+mkdir -p /your/music/path
+sudo chown -R 1000:1000 /your/music/path
+
 docker run -d \
   --name music-downloader \
   -p 3000:3000 \
   -e PORT=3000 \
   -e DOWNLOADS_DIR=/data/downloads \
   -e UPSTREAM_API=https://blog.ilingku.com/tool/163music/api/ \
-  -v /home/kbw/Downloads/Music_down:/data/downloads \
+  -v /your/music/path:/data/downloads \
   --restart unless-stopped \
   music-downloader:1.0.0
 ```
@@ -249,7 +284,8 @@ docker run -d \
 | --- | --- | --- | --- |
 | `PORT` | 否 | `3000` | 服务监听端口。非法值会回退为 `3000`。 |
 | `UPSTREAM_API` | 否 | `https://blog.ilingku.com/tool/163music/api/` | 上游第三方接口的基础地址，末尾会自动补齐 `/`。非法地址会回退为默认值。 |
-| `DOWNLOADS_DIR` | 否 | 本地：`/home/kbw/Downloads/Music_down`；镜像内：`/data/downloads` | 服务端本地曲库保存根目录。启动时自动递归创建；为空或未设置时使用默认值。 |
+| `DOWNLOADS_DIR` | 否 | 本地：`./downloads`；镜像内：`/data/downloads` | 服务端本地曲库保存根目录。启动时自动递归创建；为空或未设置时使用默认值。 |
+| `MUSIC_HOST_DIR` | 否 | `./downloads` | 仅 `docker compose` 使用：宿主机曲库目录，映射到容器内 `/data/downloads`。可在 `.env` 中设置，例如 `/srv/music`。 |
 | `NODE_ENV` | 否 | `production`（镜像内） | 运行环境标识。 |
 
 ### 修改下载路径
@@ -263,17 +299,26 @@ docker run -d \
 - **Docker（`docker run`）**：把宿主机任意目录挂载到容器内的 `/data/downloads`：
 
   ```bash
+  mkdir -p /your/music/path
+  sudo chown -R 1000:1000 /your/music/path
   docker run -d --name music-downloader -p 3000:3000 \
     -e DOWNLOADS_DIR=/data/downloads \
-    -v /your/path:/data/downloads \
+    -v /your/music/path:/data/downloads \
     music-downloader:latest
   ```
 
-- **Docker Compose**：修改 `docker-compose.yml` 中的 `volumes`（以及需要时的 `environment.DOWNLOADS_DIR`）：
+- **Docker Compose（推荐）**：在项目目录的 `.env` 中设置 `MUSIC_HOST_DIR`（参考 `.env.example`），或修改 `docker-compose.yml` 中的 `volumes`：
+
+  ```bash
+  echo 'MUSIC_HOST_DIR=/srv/music' >> .env
+  mkdir -p /srv/music
+  sudo chown -R 1000:1000 /srv/music
+  docker compose up -d --build
+  ```
 
   ```yaml
   volumes:
-    - /your/path:/data/downloads
+    - /srv/music:/data/downloads
   ```
 
   若坚持使用容器内其他路径，则需同时设置 `DOWNLOADS_DIR` 环境变量为该路径并确保该路径已挂载且 `node` 用户可写。
@@ -403,8 +448,8 @@ curl -L -o cover.jpg "http://localhost:3000/api/download/cover?id=186016"
 
 - 容器内进程以非 root 用户 `node`（uid 1000）运行。挂载宿主机目录时，请确保该目录对容器内 `node` 用户可写：
   ```bash
-  mkdir -p /home/kbw/Downloads/Music_down
-  sudo chown -R 1000:1000 /home/kbw/Downloads/Music_down
+  mkdir -p ./downloads
+  sudo chown -R 1000:1000 ./downloads
   ```
 - 若使用宿主机的其他路径挂载（`-v /your/path:/data/downloads`），同样需要保证该路径可写；
 - 本地运行时请确保 `DOWNLOADS_DIR` 指向的目录对当前用户可写，或由服务启动时自动创建（父目录需有写权限）；
@@ -435,7 +480,7 @@ curl -L -o cover.jpg "http://localhost:3000/api/download/cover?id=186016"
 
 ### 8. 重启容器后曲库或任务状态丢失
 
-- 曲库文件保存在卷映射的宿主机目录（compose 默认 `/home/kbw/Downloads/Music_down`），挂载正确时重启 / 重建容器曲库仍保留；未挂载卷时容器删除会丢失；
+- 曲库文件保存在卷映射的宿主机目录（compose 默认 `./downloads`，或 `.env` 中的 `MUSIC_HOST_DIR`），挂载正确时重启 / 重建容器曲库仍保留；未挂载卷时容器删除会丢失；
 - 任务表保存在内存中，服务重启后历史任务状态会清空（最近保留 100 条），这不影响已保存到磁盘的曲库。
 
 ## 免责声明

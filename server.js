@@ -109,7 +109,7 @@ function resolveUpstreamBase() {
 }
 const UPSTREAM_BASE = resolveUpstreamBase();
 
-const DEFAULT_DOWNLOADS_DIR = '/home/kbw/Downloads/Music_down';
+const DEFAULT_DOWNLOADS_DIR = path.resolve(__dirname, 'downloads');
 
 function resolveDownloadsDir() {
   const raw = String(process.env.DOWNLOADS_DIR || '').trim();

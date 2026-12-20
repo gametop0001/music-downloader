@@ -9,7 +9,7 @@ services:
       UPSTREAM_API: ${UPSTREAM_API:-https://blog.ilingku.com/tool/163music/api/}
       DOWNLOADS_DIR: /data/downloads
     volumes:
-      - /home/kbw/Downloads/Music_down:/data/downloads
+      - ${MUSIC_HOST_DIR:-./downloads}:/data/downloads
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
