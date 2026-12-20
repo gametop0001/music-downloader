@@ -1,0 +1,8 @@
+node_modules/
+downloads/
+data/
+*.part
+.tmp-*
+.old-*
+npm-debug.log*
+.DS_Store

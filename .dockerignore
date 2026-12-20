@@ -1,0 +1,43 @@
+# 依赖与版本控制
+node_modules
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# 文档与无关文件
+README.md
+*.md
+*.pdf
+LICENSE
+
+# 开发与容器配置文件
+.git
+.gitignore
+.gitattributes
+Dockerfile
+docker-compose.yml
+.dockerignore
+.env
+.env.*
+
+# 服务端本地曲库与下载数据（禁止打包进镜像）
+downloads
+downloads/**
+data
+data/**
+*.part
+.tmp-*
+.old-*
+
+# 编辑器 / 系统 / 日志 / 测试
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+*.log
+coverage
+.nyc_output
+test
+tests
+__tests__

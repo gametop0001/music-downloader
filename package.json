@@ -1,0 +1,14 @@
+{
+  "name": "music-downloader",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "NetEase music search & download web app with zero runtime dependencies",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

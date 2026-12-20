@@ -1,0 +1,19 @@
+services:
+  music-downloader:
+    build: .
+    container_name: music-downloader
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: 3000
+      UPSTREAM_API: ${UPSTREAM_API:-https://blog.ilingku.com/tool/163music/api/}
+      DOWNLOADS_DIR: /data/downloads
+    volumes:
+      - /home/kbw/Downloads/Music_down:/data/downloads
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
